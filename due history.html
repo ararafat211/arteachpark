@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <title>Student dues lookup and print</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --border: #cbd5e1;
+      --accent: #f97316;
+      --accent-hover: #ea580c;
+      --success: #16a34a;
+    }
+    body {
+      font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 24px;
+    }
+    .container { max-width: 900px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; margin-bottom: 16px; }
+    .header h1 { font-size: 24px; margin: 0; color: var(--primary); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+    input[type="text"] {
+      width: 100%; padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px; font-size: 16px;
+    }
+    button {
+      padding: 10px 14px; border: none;
+      background: var(--primary); color: white;
+      border-radius: 8px; font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: var(--accent); }
+    button.secondary:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+    th { background: #e2e8f0; }
+    tr.clickable:hover { background: #f1f5f9; }
+    .selected { background: #dcfce7 !important; color: var(--success); font-weight: 600; }
+    .sum-row { text-align: right; font-weight: 700; background: #fef3c7; color: var(--accent); }
+    #printSection { display: none; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white; padding: 0; }
+      #printSection { display: block !important; }
+      /* hide student info and dues details from print but keep them in DOM */
+      #infoWrap, #duesWrap { display: none !important; }
+      /* keep both copies together on a single page */
+      .print-container { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+      .copies { display: flex; gap: 12px; justify-content: space-between; }
+      .print-sheet { flex: 1; padding: 12px; border: 1px solid #94a3b8; border-radius: 6px; background: #fff; box-shadow: none; }
+      .copy-title { font-size: 16px; font-weight: 800; margin-bottom: 6px; }
+      /* compact table styles for print */
+      .print-sheet table { width: 100%; border-collapse: collapse; }
+      .print-sheet th, .print-sheet td { border: 1px solid #cbd5e1; padding: 6px 8px; }
+      .receipt-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+      .meta { font-size: 12px; color: #374151; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Student dues portal</h1>
+      <small>Search by Phone or ID</small>
+    </div>
+
+    <div class="card no-print">
+      <input id="query" type="text" placeholder="ফোন নং বা আইডি নং লিখুন…" /> <br><br>
+      <button id="searchBtn">Search</button>&nbsp;&nbsp;
+      <button id="unlockBtn" class="secondary" style="display:none;margin-left:8px">অন্য আইডি খুঁজুন</button>
+      <div id="status"></div>
+    </div>
+
+    <div class="card">
+      <h2>শিক্ষার্থীর তথ্য</h2>
+      <div id="infoWrap"></div>
+    </div>
+
+    <div class="card">
+      <h2>বকেয়ার বিবরণ</h2>
+      <button id="printBtn" class="secondary no-print" disabled>Print</button>
+      <div id="duesWrap"></div>
+    </div>
+
+    <div id="printSection" class="no-print"></div>
+  </div>
+
+  <script>
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzoEHd-ZncsHG7HyolaUMwXzD7-ShYtgdTfMd3K-lg7tZUDUhDkFfbdDL0I0Gfz-5sp/exec"; // এখানে তোমার Apps Script URL বসাও
+
+    const dom = {
+      query: document.getElementById('query'),
+      searchBtn: document.getElementById('searchBtn'),
+      unlockBtn: document.getElementById('unlockBtn'),
+      status: document.getElementById('status'),
+      infoWrap: document.getElementById('infoWrap'),
+      duesWrap: document.getElementById('duesWrap'),
+      printBtn: document.getElementById('printBtn'),
+      printSection: document.getElementById('printSection')
+    };
+
+    let current = { sheetRowNumber:null, infoHeaders:[], infoValues:[], dues:[], selectedCols:new Set() };
+    // if page opened with ?id=..., we'll auto-search and then lock the query input
+    let autoLockRequested = false;
+
+    function setStatus(msg, ok=true){ dom.status.textContent=msg; dom.status.style.color=ok?"green":"red"; }
+
+    async function search(){
+      const q = dom.query.value.trim();
+      if(!q){ setStatus("অনুগ্রহ করে আইডি বা ফোন দিন",false); return; }
+      setStatus("লোড হচ্ছে...");
+      try{
+        const url = WEB_APP_URL+"?action=search&query="+encodeURIComponent(q);
+        const res = await fetch(url);
+        const data = await res.json();
+        if(!data.ok){ setStatus(data.error,false); return; }
+        current.sheetRowNumber=data.sheetRowNumber;
+        current.infoHeaders=data.infoHeaders; current.infoValues=data.infoValues;
+        current.dues=data.dues.filter(d => parseFloat(d.amount) > 0); // 0 amount rows filter out
+        current.selectedCols=new Set();
+        renderInfo(); renderDues();
+        // enable print button only when there are dues
+        if(dom.printBtn) dom.printBtn.disabled = current.dues.length === 0;
+        setStatus("তথ্য পাওয়া গেছে");
+        // if this page was opened with an id param, lock the query and show the unlock button
+        if(autoLockRequested){
+          dom.query.disabled = true;
+          dom.searchBtn.disabled = true;
+          if(dom.unlockBtn) dom.unlockBtn.style.display = 'inline-block';
+        }
+      }catch(e){ setStatus("Error: "+e,false); }
+    }
+
+    // Unlock handler: allow user to search other IDs
+    function unlockForOther(){
+      dom.query.disabled = false;
+      dom.searchBtn.disabled = false;
+      if(dom.unlockBtn) dom.unlockBtn.style.display = 'none';
+      dom.query.value = '';
+      dom.query.focus();
+      // remove id from URL so reload won't auto-lock
+      try{ history.replaceState(null, '', location.pathname + location.hash); }catch(e){}
+      autoLockRequested = false;
+    }
+
+    function renderInfo(){
+      let html="<table><tr>";
+      current.infoHeaders.forEach(h=>html+="<th>"+h+"</th>");
+      html+="</tr><tr>";
+      current.infoValues.forEach(v=>html+="<td>"+v+"</td>");
+      html+="</tr></table>";
+      dom.infoWrap.innerHTML=html;
+    }
+
+    function calculateTotal() {
+      // Sum all amounts from the dues list (selection disabled)
+      return current.dues.reduce((sum, d) => sum + (d && !isNaN(parseFloat(d.amount)) ? parseFloat(d.amount) : 0), 0);
+    }
+
+    function renderDues(){
+      if(!current.dues.length){ dom.duesWrap.innerHTML = "কোনো বকেয়া নেই"; dom.printBtn.disabled = true; return; }
+      let html = "<table><tr><th>বিবরণ</th><th>পরিমাণ</th></tr>";
+      current.dues.forEach(d => {
+        html += `<tr><td>${d.header}</td><td style="text-align:right">${parseFloat(d.amount).toFixed(2)}</td></tr>`;
+      });
+      const total = calculateTotal();
+      html += `<tr class="sum-row"><td>মোট</td><td>${total.toFixed(2)}</td></tr>`;
+      html += "</table>";
+      dom.duesWrap.innerHTML = html;
+    }
+
+    function generatePrintSheet() {
+      const total = calculateTotal();
+      // use all dues for printing (selection disabled)
+      const duesToPrint = current.dues.slice();
+      // timestamp
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('bn-BD');
+      const timeStr = now.toLocaleTimeString('bn-BD');
+
+      // Student info table for reuse (compact)
+      const infoTable = `<table><tr>${current.infoHeaders.map(h => `<th>${h}</th>`).join('')}</tr><tr>${current.infoValues.map(v => `<td>${v}</td>`).join('')}</tr></table>`;
+
+      // build rows for all dues
+      const duesRows = duesToPrint.map(d => `<tr><td>${d.header}</td><td style="text-align:right">${parseFloat(d.amount).toFixed(2)}</td></tr>`).join('');
+
+      const totalRow = `<tr class="sum-row"><td style="font-weight:800">মোট বকেয়া</td><td style="text-align:right; font-weight:800">${total.toFixed(2)}</td></tr>`;
+
+      // single page that contains both copies side-by-side
+      const html = `
+        <div class="print-container">
+          <div class="receipt-header">
+            <div><strong>আমার বকেয়ার কপি</strong></div>
+            <div class="meta">তারিখ: ${dateStr} &nbsp; সময়: ${timeStr}</div>
+          </div>
+          <div class="copies">
+            <div class="print-sheet">
+              <div class="copy-title">আমার বকেয়ার বিবরণের কপি</div>
+              ${infoTable}
+              <h4>বকেয়ার বিবরণ</h4>
+              <table><thead><tr><th>বিবরণ</th><th>পরিমাণ</th></tr></thead><tbody>
+                ${duesRows}
+                ${totalRow}
+              </tbody></table>
+            </div>
+          </div>
+        </div>`;
+
+      dom.printSection.innerHTML = html;
+    }
+
+    async function handlePrint() {
+      // Enable printing of the generated print sheet (all dues)
+      if(!current.dues || current.dues.length === 0){ setStatus('কোনো বকেয়া নেই', false); return; }
+      try {
+        generatePrintSheet();
+        // after print completes, clear the print section and inform user
+        window.onafterprint = () => {
+          dom.printSection.innerHTML = '';
+          setStatus('প্রিন্ট সম্পন্ন হয়েছে');
+        };
+        // trigger browser print
+        window.print();
+        setStatus('প্রিন্ট রেডি — অনুগ্রহ করে প্রিন্ট করুন');
+      } catch(e){ setStatus('Error: '+e, false); }
+    }
+
+    dom.searchBtn.onclick=search;
+    dom.query.onkeydown=e=>{ if(e.key==="Enter") search(); };
+    dom.printBtn.onclick=handlePrint;
+    if(dom.unlockBtn) dom.unlockBtn.onclick = unlockForOther;
+
+    // If opened with ?id=..., auto-fill and run search then lock
+    (function checkIncoming(){
+      try{
+        const params = new URLSearchParams(location.search);
+        const incoming = params.get('id') || params.get('query');
+        if(incoming){
+          dom.query.value = incoming;
+          autoLockRequested = true;
+          // run search automatically
+          search();
+        }
+      }catch(e){ /* ignore */ }
+    })();
+  </script>
+</body>
+</html>

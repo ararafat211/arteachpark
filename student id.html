@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>শিক্ষার্থী রেজাল্ট সিট — AR Teach Park</title>
+  <style>
+    :root{--brand:#0b5cff;--muted:#666;--card:#fff;--bg:#f4f7fb}
+    *{box-sizing:border-box}
+    body{font-family: 'Helvetica Neue', Arial, sans-serif;margin:0;background:var(--bg);color:#111}
+    .container{max-width:980px;margin:24px auto;padding:18px}
+    header{display:flex;align-items:center;gap:16px}
+    header img.logo{height:64px}
+    h1{margin:0;font-size:1.25rem}
+    p.lead{margin:0;color:var(--muted)}
+
+    .search-card{background:var(--card);padding:16px;border-radius:10px;box-shadow:0 6px 20px rgba(10,20,50,0.06);margin-top:16px;display:flex;gap:12px;align-items:center}
+    .search-card input{flex:1;padding:10px 12px;border:1px solid #ddd;border-radius:8px;font-size:1rem}
+    .search-card button{background:var(--brand);color:white;padding:10px 14px;border-radius:8px;border:none;cursor:pointer}
+    .msg{padding:8px 12px;color:#16a34a;}
+
+    .profile-sheet{background:linear-gradient(180deg,#fff,#fbfdff);padding:18px;border-radius:10px;margin-top:18px;box-shadow:0 6px 30px rgba(10,20,50,0.06)}
+    .profile-head{display:flex;gap:18px;align-items:center}
+    /* ID card specific layout */
+    .id-card{width:5cm;height:10cm;background:linear-gradient(135deg,#fff9fb,#f0f8ff);border-radius:10px;box-shadow:0 8px 24px rgba(11,92,255,0.12);display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(11,92,255,0.06)}
+    .id-card .card-header{background:linear-gradient(90deg,var(--brand),#7a5cff);color:#fff;padding:6px 8px;text-align:center}
+    .id-card .card-header div{line-height:1}
+    .id-card .card-photo{width:3.2cm;height:3.6cm;border-radius:50%;overflow:hidden;background:linear-gradient(180deg,#fff,#f3f6ff);display:flex;align-items:center;justify-content:center;border:4px solid rgba(255,255,255,0.45)}
+    .id-card .card-photo img{width:100%;height:100%;object-fit:cover;display:block}
+    .id-card .card-info{display:flex;flex-direction:column;gap:6px;padding:4px 6px;width:100%}
+    .id-card .card-info .info-item{background:transparent;padding:0;border-radius:0;display:flex;justify-content:space-between;font-size:12px}
+    .id-card .card-info .info-item b{color:#333;font-weight:700}
+    .id-card .card-footer{background:linear-gradient(90deg,rgba(11,92,255,0.06),rgba(122,92,255,0.04));padding:6px 8px;text-align:center;font-size:11px;color:var(--muted)}
+    /* make the info grid behave as single column inside card */
+    #idCard .info-grid{display:block;margin-top:6px}
+    #idCard .info-grid .info-item{display:flex;justify-content:space-between;padding:6px 8px;background:transparent;border-radius:6px}
+  .sheet-header{position:relative;display:flex;align-items:center;justify-content:center;padding:6px 48px}
+  .sheet-header .titles{flex:1;text-align:center}
+  .sheet-header .logo-wrap{position:absolute;left:12px;top:50%;transform:translateY(-50%)}
+  .sheet-logo{height:56px;width:auto;border-radius:6px}
+    .student-photo{width:140px;height:160px;background:#eee;border-radius:6px;overflow:hidden;flex:0 0 140px;display:flex;align-items:center;justify-content:center}
+    .student-photo img{max-width:100%;max-height:100%;display:block}
+    .info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:12px}
+    .info-item{background:#f7f9ff;padding:8px;border-radius:6px}
+    .info-item b{display:block;color:var(--muted);font-size:0.85rem}
+
+    .marks-table, .summary-table{width:100%;border-collapse:collapse;margin-top:14px}
+    .marks-table th, .marks-table td, .summary-table th, .summary-table td{border:1px solid #e6eefc;padding:8px;text-align:left}
+    .marks-table th{background:#f0f6ff}
+
+    .signatures{display:flex;justify-content:space-between;margin-top:28px}
+    .signatures .sig{width:30%;text-align:center;color:var(--muted)}
+
+    /* Admin area */
+    .admin-panel{margin-top:18px;display:flex;gap:8px;align-items:center}
+    .admin-panel input{padding:8px;border-radius:6px;border:1px solid #ddd}
+    .admin-panel button{padding:8px 12px;border-radius:6px;border:none;background:#222;color:#fff}
+
+    /* Responsive */
+    @media (max-width:600px){.student-photo{width:110px;height:125px}.profile-head{flex-direction:column;align-items:flex-start}}
+
+    /* Print styles: try to fit single student's sheet to one page */
+    @media print{
+      body{background:white}
+      .container{max-width:100%;margin:0;padding:0}
+      header, .search-card, .admin-panel, .print-all-btn{display:none}
+      .profile-sheet{box-shadow:none;border-radius:0;padding:6mm}
+      /* reduce font and spacing to increase chance of one-page fit */
+      body, .profile-sheet{font-size:12px}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+  <img src="\teach park/teach park.png" class="logo" alt="Teach Park logo" />
+      <div>
+        <h1> AR Teach Park - শিক্ষার্থী রেজাল্ট সিট</h1>
+        <p class="lead">আইডি নং অথবা ফোন নং দিয়ে সার্চ করুন</p>
+      </div>
+    </header>
+
+    <div class="search-card">
+      <input id="searchInput" placeholder="Search by ID or Phone " />
+      <button id="searchBtn">Search</button>
+      <button id="quickIdBtn" title="Enter ID to search" style="background:#0b5cff;margin-left:6px">Enter ID</button>
+      <button id="printBtn" style="background:#16a34a;margin-left:6px">Print Sheet</button>
+    </div>
+    <div id="status" class="msg">আইডি নং অথবা ফোন নং লিখে সার্চ করুন।</div>
+
+    <div class="admin-panel">
+      <input id="adminId" placeholder="Admin ID" />
+      <input id="adminPhone" placeholder="Admin Phone" />
+      <button id="adminLogin">Admin Login</button>
+      <button id="printAllBtn" class="print-all-btn" style="display:none;background:#b91c1c;color:#fff">Print All Sheets</button>
+    </div>
+
+    <div id="result" style="display:none">
+      <div class="profile-sheet" id="sheet">
+        <div style="display:flex;justify-content:center;padding:8px">
+          <div class="id-card" id="idCard" role="region" aria-label="Student ID Card">
+            <div class="card-header">
+              <div style="font-size:13px;font-weight:800">AR Teach Park</div>
+              <div style="font-size:10px;opacity:0.95">Nithpur, Porsha</div>
+            </div>
+            <div style="padding:8px;display:flex;flex-direction:column;align-items:center;gap:8px;flex:1">
+              <div class="card-photo" id="photoWrap">
+                <img id="studentPhoto" src="profile images/arafat.png" alt="student photo" />
+              </div>
+              <div class="card-info">
+                <div class="info-grid" id="infoGrid">
+                  <!-- info items inserted by JS as one-column rows -->
+                </div>
+              </div>
+            </div>
+            <div class="card-footer">AR Teach Park • Nithpur • ID card</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  <script src="student id.js"></script>
+  <script>
+    // If page loaded with ?id=123 or #id=123 then auto-fill and trigger search
+    (function(){
+      try{
+        const params = new URLSearchParams(window.location.search || window.location.hash.replace(/^#/,''));
+        const id = params.get('id');
+        const searchInput = document.getElementById('searchInput');
+        const searchBtn = document.getElementById('searchBtn');
+        const quickIdBtn = document.getElementById('quickIdBtn');
+        if(quickIdBtn){
+          quickIdBtn.addEventListener('click', ()=>{
+            const manual = prompt('Search by ID or Phone নম্বর লিখুন:');
+            if(manual && manual.trim()){ searchInput.value = manual.trim(); searchBtn.click(); }
+          });
+        }
+
+        // If this page was opened with ?id=..., we'll auto-fill and request locking
+        let autoLockRequested = false;
+        // Observe #result visibility and trigger actions (lock + print when visible)
+        const resultEl = document.getElementById('result');
+        if(resultEl){
+          const obs = new MutationObserver((mutations, observer) => {
+            try{
+              const disp = window.getComputedStyle(resultEl).display;
+              if(disp && disp !== 'none'){
+                // if autoLock requested, lock the search UI and show unlock button
+                try{
+                  const query = document.getElementById('searchInput');
+                  const searchBtn = document.getElementById('searchBtn');
+                  const unlockBtn = document.getElementById('unlockBtn');
+                  if(autoLockRequested){
+                    if(query) query.disabled = true;
+                    if(searchBtn) searchBtn.disabled = true;
+                    if(unlockBtn) unlockBtn.style.display = 'inline-block';
+                  }
+                }catch(e){/* ignore */}
+                // give the page a short moment to finish rendering then print
+                setTimeout(()=>{ try{ window.print(); }catch(e){ console.error(e) } }, 300);
+                // disconnect observer after first visible event to avoid repeat prints
+                observer.disconnect();
+              }
+            }catch(e){ console.error(e) }
+          });
+          obs.observe(resultEl, { attributes: true, attributeFilter: ['style', 'class'] });
+        }
+        if(id && searchInput && searchBtn){
+          // small delay to ensure result.js listeners are attached
+          searchInput.value = id;
+          autoLockRequested = true;
+          setTimeout(()=>{ searchBtn.click() }, 250);
+        }
+        // unlock button handler: allow searching other IDs
+        try{
+          const unlockBtn = document.getElementById('unlockBtn');
+          if(unlockBtn){
+            unlockBtn.addEventListener('click', ()=>{
+              const query = document.getElementById('searchInput');
+              const searchBtn = document.getElementById('searchBtn');
+              if(query) query.disabled = false;
+              if(searchBtn) searchBtn.disabled = false;
+              unlockBtn.style.display = 'none';
+              if(query){ query.value = ''; query.focus(); }
+              // remove id param from URL so reloads won't auto-lock
+              try{ history.replaceState(null, '', location.pathname + location.hash); }catch(e){}
+              autoLockRequested = false;
+            });
+          }
+        }catch(e){ console.error(e) }
+      }catch(e){ console.error('auto-search init error', e) }
+    })();
+
+    // Make the Print Sheet button an action button that prints only when results are shown
+    (function(){
+      try{
+        const printBtn = document.getElementById('printBtn');
+        const statusEl = document.getElementById('status');
+        if(!printBtn) return;
+        printBtn.addEventListener('click', ()=>{
+          const resultEl = document.getElementById('result');
+          const visible = resultEl && window.getComputedStyle(resultEl).display !== 'none';
+          if(visible){
+            // small delay to allow final render updates
+            setTimeout(()=>{ try{ window.print(); }catch(e){ console.error(e) } }, 120);
+          } else {
+            if(statusEl) statusEl.textContent = 'প্রথমে সার্চ করে ফলাফল দেখান।';
+            const searchInput = document.getElementById('searchInput');
+            if(searchInput) searchInput.focus();
+          }
+        });
+      }catch(e){ console.error('printBtn init error', e) }
+    })();
+  </script>
+

@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <title>ছাত্র তথ্য অনুসন্ধান</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      margin: 0;
+      background: #f4f6f9;
+      color: #333;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      background: linear-gradient(90deg, #4facfe, #00f2fe);
+      padding: 15px 25px;
+      color: white;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+    .headerimg {
+      height: 50px;
+      margin-right: 15px;
+      border-radius: 8px;
+      
+    }
+    header h1 {
+      font-size: 22px;
+      margin: 0;
+    }
+
+    /* Search Section */
+    .search-section {
+      max-width: 600px;
+      margin: 30px auto;
+      text-align: center;
+      background: white;
+      padding: 25px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    .search-section input {
+      width: 70%;
+      padding: 10px;
+      border: 2px solid #4facfe;
+      border-radius: 8px;
+      font-size: 16px;
+      outline: none;
+      transition: 0.3s;
+    }
+    
+    .search-section input:focus {
+      border-color: #00c6ff;
+      box-shadow: 0 0 8px rgba(0,198,255,0.4);
+    }
+    .search-section button {
+      padding: 10px 20px;
+      margin-left: 10px;
+      background: #4facfe;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    .search-section button:hover {
+      background: #00c6ff;
+    }
+
+    /* Result Box */
+    #resultBox {
+      max-width: 900px;
+      margin: 20px auto;
+      padding: 20px;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+
+
+    /* Buttons inside result */
+    #resultBox button {
+      margin: 10px;
+      padding: 10px 18px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 15px;
+      transition: 0.3s;
+    }
+    #confirmBtn { background: #28a745; color: white; }
+    #confirmBtn:hover { background: #218838; }
+    #backBtn { background: #ffc107; color: black; }
+    #backBtn:hover { background: #e0a800; }
+    #printBtn { background: #007bff; color: white; }
+    #printBtn:hover { background: #0056b3; }
+  
+    
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header>
+    
+  </header>
+
+  <!-- Search Section -->
+  <div class="search-section">
+    <header>
+    <img class="headerimg" src="\teach park/teach park.png" alt="Logo">
+    <h1>AR Teach Park</h1>
+    </header>
+    <h2></h2>
+    <input type="text" id="searchInput" placeholder="আইডি নং বা ফোন নং লিখুন">
+    <br><br>
+    <button onclick="goToHome()">Back To Home</button>
+    <button id="searchBtn" onclick="searchStudent()">অনুসন্ধান</button>
+  </div>
+
+  <!-- Result Box -->
+  <div id="resultBox"></div>
+
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbzfhKaRZo0CiM_vZGW6Spd9WcHMy6z3sQcNasGYhwFXkQsiFPlHHe-oOE98ivBblA_Sog/exec"; // এখানে আপনার Apps Script read-endpoint (search) URL বসান
+    const SCRIPT_WRITE_URL = "https://script.google.com/macros/s/AKfycbx5RLVOyeLXo4yCitrFSCSOUpkJbCbSFxDA0vmIoV0vqfwQseA15dv1fdLj1-SjGjVRng/exec"; // এখানে Apps Script write (POST) webapp URL বসান
+
+    // Client-side sent IDs cache (also persisted in localStorage)
+    const sentIds = new Set(JSON.parse(localStorage.getItem('sentIds') || '[]'));
+
+    // Helper: try to normalize various API response shapes into an array of row-objects
+    function normalizeResponse(raw) {
+      if (!raw) return [];
+      if (Array.isArray(raw) && raw.length > 0) return raw;
+      const arrKeys = ['records','rows','values','data','items'];
+      for (const k of arrKeys) {
+        if (Array.isArray(raw[k]) && raw[k].length > 0) return raw[k];
+      }
+      if (typeof raw === 'object') return [raw];
+      return [];
+    }
+
+    function toRowObject(entry) {
+      if (Array.isArray(entry)) {
+        return {
+          name: entry[0] ?? '',
+          id: entry[1] ?? '',
+          phone: entry[2] ?? '',
+          other: entry[3] ?? '',
+          roll: entry[4] ?? '',
+          marks: entry[5] ?? ''
+        };
+      }
+      return {
+        name: entry.name ?? entry.fullName ?? entry.nama ?? '',
+        id: entry.id ?? entry.ID ?? entry.sid ?? entry['আইডি'] ?? '',
+        phone: entry.phone ?? entry.tel ?? entry.mobile ?? '',
+        other: entry.other ?? entry.info ?? entry['অন্যান্য'] ?? '',
+        roll: entry.roll ?? entry.Roll ?? entry.roll_no ?? '',
+        marks: (entry.marks ?? entry.mark ?? entry.score ?? entry.point ?? '')
+      };
+    }
+
+    async function searchStudent() {
+      const input = document.getElementById("searchInput");
+      const btn = document.getElementById("searchBtn");
+      const resultBox = document.getElementById("resultBox");
+
+      const query = input.value.trim();
+      if (!query) return alert("অনুগ্রহ করে আইডি বা ফোন লিখুন");
+
+      // UI: loading state
+      input.disabled = true;
+      btn.disabled = true;
+      resultBox.innerHTML = '<p>লোড হচ্ছে...</p>';
+
+      try {
+        const res = await fetch(API_URL + "?query=" + encodeURIComponent(query));
+        if (!res.ok) throw new Error('নেটওয়ার্ক এরর: ' + res.status);
+        const raw = await res.json();
+
+        if (raw && raw.error) {
+          resultBox.innerHTML = '<p>কোনো তথ্য পাওয়া যায়নি</p>';
+          return;
+        }
+
+        const rows = normalizeResponse(raw).map(toRowObject);
+        if (!rows || rows.length === 0) {
+          resultBox.innerHTML = '<p>কোনো তথ্য পাওয়া যায়নি</p>';
+          return;
+        }
+
+        // Build table for all matched rows
+        let html = "<table><tr><th>নাম</th><th>আইডি</th><th>ফোন</th><th>অন্য তথ্য</th><th>Roll</th><th>নম্বর</th></tr>";
+        for (const r of rows) {
+          html += `<tr>
+                    <td>${escapeHtml(r.name)}</td>
+                    <td>${escapeHtml(r.id)}</td>
+                    <td>${escapeHtml(r.phone)}</td>
+                    <td>${escapeHtml(r.other)}</td>
+                    <td>${escapeHtml(r.roll)}</td>
+                    <td>${escapeHtml(r.marks)}</td>
+                  </tr>`;
+        }
+        html += '</table>';
+
+        // If any row satisfies marks condition, prepare preview/confirm UI for the first matching row
+        const firstPass = rows.find(r => parseInt(r.marks) >= 8);
+        if (firstPass) {
+          const idVal = String(firstPass.id || '').trim();
+          if (idVal && sentIds.has(idVal)) {
+            html += `<p style="color:green">এই রেকর্ডটি আগে থেকে নিশ্চিত করা আছে</p>`;
+            html += `<button id="backBtn">ফিরে যান</button>`;
+            html += `<button id="printBtn">প্রিন্ট করুন</button>`;
+          } else {
+            const rowData = encodeURIComponent(JSON.stringify(firstPass));
+            html += `<button id="confirmBtn" data-row="${rowData}">নিশ্চিত করুন</button>`;
+            html += `<button id="backBtn">ফিরে যান</button>`;
+            html += `<button id="printBtn" disabled>প্রিন্ট করুন</button>`;
+          }
+        } else {
+          html += `<button id="backBtn">ফিরে যান</button>`;
+          html += `<button id="printBtn" disabled>প্রিন্ট করুন</button>`;
+        }
+
+        resultBox.innerHTML = html;
+
+        // attach handlers
+        const confirmBtn = document.getElementById('confirmBtn');
+        if (confirmBtn) {
+          confirmBtn.addEventListener('click', function() {
+            const r = JSON.parse(decodeURIComponent(this.dataset.row));
+            showPreview(r);
+          });
+        }
+
+        const backBtn = document.getElementById('backBtn');
+        if (backBtn) backBtn.addEventListener('click', resetForm);
+
+        const printBtn = document.getElementById('printBtn');
+        if (printBtn && !printBtn.disabled) {
+          printBtn.addEventListener('click', function() { window.print(); });
+        }
+
+      } catch (err) {
+        console.error(err);
+        resultBox.innerHTML = `<p>ত্রুটি: ${escapeHtml(err.message)}</p>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function resetForm() {
+      document.getElementById("searchInput").disabled = false;
+      document.getElementById("searchInput").value = "";
+      document.getElementById("resultBox").innerHTML = "";
+      document.getElementById("searchInput").focus();
+    }
+
+    // Show a confirmation preview with two checkboxes and action buttons
+    function showPreview(row) {
+      const resultBox = document.getElementById('resultBox');
+      // save current results so Back can restore
+      resultBox.dataset.prev = resultBox.innerHTML;
+
+      let html = '<h3>নিশ্চিত করবার আগে তথ্য যাচাই করুন</h3>';
+      html += '<table><tr><th>কী</th><th>মান</th></tr>';
+      html += `<tr><td>নাম</td><td>${escapeHtml(row.name)}</td></tr>`;
+      html += `<tr><td>আইডি</td><td>${escapeHtml(row.id)}</td></tr>`;
+      html += `<tr><td>ফোন</td><td>${escapeHtml(row.phone)}</td></tr>`;
+      html += `<tr id="otherRow"><td>অন্য তথ্য</td><td>${escapeHtml(row.other)}</td></tr>`;
+      html += `<tr id="rollRow"><td>Roll</td><td>${escapeHtml(row.roll)}</td></tr>`;
+      html += `<tr id="marksRow"><td>নম্বর</td><td>${escapeHtml(row.marks)}</td></tr>`;
+      html += '</table>';
+
+      html += '<div style="margin-top:10px">';
+      html += '<label><input type="checkbox" id="chkMarks" checked> নম্বর দেখান</label>&nbsp;&nbsp;';
+      html += '<label><input type="checkbox" id="chkOther" checked> অন্যান্য দেখান</label>';
+      html += '</div>';
+
+      html += '<div style="margin-top:12px">';
+      html += '<button id="backFromPreview">ফিরে যান</button>';
+      html += '<button id="printBtn" disabled>প্রিন্ট করুন</button>';
+      html += '<button id="finalConfirmBtn">নিশ্চিত করুন</button>';
+      html += '</div>';
+
+      resultBox.innerHTML = html;
+
+      document.getElementById('backFromPreview').addEventListener('click', function() {
+        resultBox.innerHTML = resultBox.dataset.prev || '';
+        // re-attach handlers in results (simple approach: re-run search to restore state)
+        // but we'll just enable the input again
+        document.getElementById("searchInput").disabled = false;
+      });
+
+      // checkbox behavior
+      document.getElementById('chkMarks').addEventListener('change', function() {
+        document.getElementById('marksRow').style.display = this.checked ? '' : 'none';
+      });
+      document.getElementById('chkOther').addEventListener('change', function() {
+        document.getElementById('otherRow').style.display = this.checked ? '' : 'none';
+      });
+
+      document.getElementById('finalConfirmBtn').addEventListener('click', function() {
+        sendToSheet(row);
+      });
+
+      document.getElementById('printBtn').addEventListener('click', function() { window.print(); });
+    }
+
+    // Send the confirmed data to the Apps Script (Sheet2). Server side also prevents duplicates.
+    async function sendToSheet(row) {
+      const finalBtn = document.getElementById('finalConfirmBtn');
+      const printBtn = document.getElementById('printBtn');
+      finalBtn.disabled = true;
+      finalBtn.textContent = 'প্রক্রিয়াধীন...';
+
+
+      const payload = {
+        name: row.name || '',
+        id: row.id || '',
+        phone: row.phone || '',
+        other: includeOther ? (row.other || '') : '',
+        roll: row.roll || '',
+        marks: includeMarks ? (row.marks || '') : ''
+      };
+
+      try {
+        // To avoid CORS preflight (OPTIONS) from browsers, send as
+        // application/x-www-form-urlencoded (a "simple" request).
+        const form = new URLSearchParams();
+        for (const k in payload) form.append(k, payload[k]);
+
+        const res = await fetch(SCRIPT_WRITE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form.toString()
+        });
+
+        // try parsing JSON response
+        const text = await res.text();
+        let j = {};
+        try { j = JSON.parse(text); } catch (e) { j = { status: 'error', message: text }; }
+
+        if (j && j.status === 'success') {
+          if (payload.id) {
+            sentIds.add(String(payload.id));
+            localStorage.setItem('sentIds', JSON.stringify(Array.from(sentIds)));
+          }
+          alert('তথ্য সফলভাবে পাঠানো হয়েছে');
+          printBtn.disabled = false;
+          finalBtn.textContent = 'নিশ্চিত হয়েছে';
+          finalBtn.disabled = true;
+        } else if (j && j.status === 'duplicate') {
+          if (payload.id) {
+            sentIds.add(String(payload.id));
+            localStorage.setItem('sentIds', JSON.stringify(Array.from(sentIds)));
+          }
+          alert('এই রেকর্ডটি ইতিমধ্যে পাঠানো আছে (duplicate)।');
+          printBtn.disabled = false;
+          finalBtn.textContent = 'ডুপ্লিকেট';
+        } else {
+          throw new Error(j && j.message ? j.message : 'অজানা সার্ভার ত্রুটি');
+        }
+      } catch (err) {
+        console.error(err);
+        alert('পাঠাতে সমস্যা হয়েছে: ' + (err.message || err));
+        finalBtn.disabled = false;
+        finalBtn.textContent = 'নিশ্চিত করুন';
+      }
+    }
+
+    // small helper to avoid HTML injection when inserting API data
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+    //Home Button Function
+    function goToHome(){
+      Window.location.href="teach park/index.html"
+    }
+    
+  </script>
+</body>
+</html>
